@@ -40,6 +40,21 @@ try
     Equal("中文描述\n", translations[2].Description, "File content");
     Throws<InputException>(() => TranslationInput.Load(path, "Other title"), "Unexpected override");
 
+    File.WriteAllText(Path.Combine(path, "ukrainian.txt"), "Український опис\r\n");
+    const string ukrainianOnly = """
+        {"primaryLanguage":"english","languages":{"ukrainian":{"title":"Назва","descriptionFile":"ukrainian.txt"}}}
+        """;
+    File.WriteAllText(manifest, ukrainianOnly);
+    var additional = TranslationInput.Load(path, null);
+    Equal("ukrainian", additional.Single().Language, "Additional language without an English file in the manifest");
+    File.WriteAllText(manifest, ukrainianOnly.Replace("\"ukrainian\":", "\"uk\":"));
+    Throws<InputException>(() => TranslationInput.Load(path, null), "Web API language code is rejected");
+    File.WriteAllText(manifest, ukrainianOnly.Replace("ukrainian.txt", "missing.txt"));
+    Throws<FileNotFoundException>(() => TranslationInput.Load(path, null), "Manifest entry with a missing file");
+    File.WriteAllText(manifest, """{"primaryLanguage":"english","languages":{}}""");
+    Throws<InputException>(() => TranslationInput.Load(path, null), "Empty manifest");
+    File.WriteAllText(manifest, json);
+
     File.WriteAllText(english, "Different");
     Throws<InputException>(() => TranslationInput.Load(path, null), "Checksum mismatch");
     File.WriteAllBytes(english, englishBytes);
@@ -91,8 +106,16 @@ try
     client.Account = 1;
     client.HasLicense = false;
     Throws<SteamOperationException>(() => workshop.Publish(Id, translations), "Missing license");
-    Equal(0, workshop.Inspect(Id), "Inspect can read without license gate");
+    Equal(0, workshop.Inspect(Id, TranslationInput.DefaultInspectionLanguages), "Inspect can read without license gate");
     Equal(true, client.Operations.All(operation => operation.StartsWith("read:")), "No submissions after rejected preflight or during inspect");
+    client.Operations.Clear();
+    Equal(0, workshop.Inspect(Id, ["ukrainian"]), "Specific new language can be inspected");
+    Equal("read:english,read:ukrainian", string.Join(',', client.Operations), "Inspect queries only the selected language and fallback");
+    client.Operations.Clear();
+    client.HasLicense = true;
+    Equal(0, workshop.Publish(Id, additional), "Publish only the supplied translation");
+    Equal("read:english,submit:ukrainian,read:english,read:ukrainian",
+        string.Join(',', client.Operations), "Missing languages are skipped");
     Console.WriteLine("Passed input validation, workflow, fallback and partial-failure checks (mock Steam).");
 }
 finally

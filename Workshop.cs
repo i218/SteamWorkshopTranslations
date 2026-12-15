@@ -14,11 +14,11 @@ internal sealed class Workshop(IWorkshopClient client, TextWriter output)
 {
     public const uint AppId = 108600;
 
-    public int Inspect(ulong id)
+    public int Inspect(ulong id, IReadOnlyList<string> languages)
     {
         var english = CheckTarget(id);
         var failed = false;
-        foreach (var language in TranslationInput.Languages.Skip(1))
+        foreach (var language in languages.Where(language => language != "english"))
         {
             try
             {

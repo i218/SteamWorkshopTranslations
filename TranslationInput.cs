@@ -6,7 +6,15 @@ internal sealed record Translation(string Language, string Title, string Descrip
 
 internal static class TranslationInput
 {
-    internal static readonly string[] Languages = ["english", "russian", "schinese"];
+    internal static readonly string[] DefaultInspectionLanguages = ["english", "russian", "schinese"];
+    internal static readonly string[] Languages =
+    [
+        .. DefaultInspectionLanguages,
+        "arabic", "brazilian", "bulgarian", "czech", "danish", "dutch", "finnish",
+        "french", "german", "greek", "hungarian", "indonesian", "italian", "japanese",
+        "koreana", "latam", "malay", "norwegian", "polish", "portuguese", "romanian",
+        "spanish", "swedish", "tchinese", "thai", "turkish", "ukrainian", "vietnamese"
+    ];
     internal static readonly UTF8Encoding Utf8 = new(false, true);
     private const int TitleLimit = Steamworks.Constants.k_cchPublishedDocumentTitleMax - 1;
     private const int DescriptionLimit = Steamworks.Constants.k_cchPublishedDocumentDescriptionMax - 1;
@@ -40,7 +48,8 @@ internal static class TranslationInput
             throw new InputException("Поддерживаемый primaryLanguage — english.");
 
         var languages = Properties(Required(root, "languages"), "languages", Languages);
-        Required(languages, "english");
+        if (languages.Count == 0)
+            throw new InputException("В languages нужен хотя бы один перевод.");
         var entries = new List<Translation>();
         foreach (var language in Languages)
         {

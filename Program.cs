@@ -11,16 +11,23 @@ try
         Console.WriteLine("""
             SteamWorkshopTranslations / Project Zomboid (108600)
               preview <PublishedFileId> <папка> [--title <название>] [--language <код>]
-              inspect <PublishedFileId>
+              inspect <PublishedFileId> [--language <код>]
               verify  <PublishedFileId> <папка> [--title <название>] [--language <код>]
               publish <PublishedFileId> <папка> [--title <название>] [--language <код>] --apply
+              languages
 
-            Языки: english, russian, schinese. Для чтения Steam запустите клиент Steam и войдите в аккаунт.
+            Команда languages выводит поддерживаемые коды Steamworks. Для чтения Steam запустите клиент Steam и войдите в аккаунт.
             """);
         return 0;
     }
 
     var command = args[0];
+    if (args is ["languages"])
+    {
+        Console.WriteLine(string.Join(Environment.NewLine, TranslationInput.Languages));
+        return 0;
+    }
+
     if (command is not ("preview" or "inspect" or "verify" or "publish"))
         throw new InputException($"Неизвестная команда «{command}». См. --help.");
     if (args.Length < 2 || !ulong.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
@@ -29,10 +36,14 @@ try
 
     if (command == "inspect")
     {
-        if (args.Length != 2)
-            throw new InputException("Команда inspect принимает один PublishedFileId.");
+        var requested = args switch
+        {
+            [_, _] => TranslationInput.DefaultInspectionLanguages,
+            [_, _, "--language", var code] => [SteamLanguage(code)],
+            _ => throw new InputException("Команда inspect принимает PublishedFileId и необязательный --language.")
+        };
         using var inspector = new SteamClient();
-        return new Workshop(inspector, Console.Out).Inspect(id);
+        return new Workshop(inspector, Console.Out).Inspect(id, requested);
     }
 
     if (args.Length < 3)
@@ -48,7 +59,7 @@ try
                 title = args[++i];
                 break;
             case "--language" when i + 1 < args.Length && language is null:
-                language = args[++i];
+                language = SteamLanguage(args[++i]);
                 break;
             case "--apply" when command == "publish" && !apply:
                 apply = true;
@@ -66,7 +77,7 @@ try
     {
         translations = translations.Where(translation => translation.Language == language).ToArray();
         if (translations.Count == 0)
-            throw new InputException($"В папке нет поддерживаемого перевода «{language}».");
+            throw new InputException($"В папке нет перевода «{language}».");
     }
 
     if (command == "preview")
@@ -80,8 +91,7 @@ try
             Console.WriteLine();
         }
 
-        foreach (var missing in TranslationInput.Languages.Except(translations.Select(t => t.Language)))
-            Console.WriteLine($"{missing}: вне выбранного набора.");
+        Console.WriteLine($"\nВыбрано языков: {translations.Count}.");
         return 0;
     }
 
@@ -101,3 +111,8 @@ catch (Exception e) when (e is SteamOperationException or DllNotFoundException o
     Console.Error.WriteLine($"Steamworks: {e.Message}");
     return 4;
 }
+
+static string SteamLanguage(string code) =>
+    TranslationInput.Languages.Contains(code)
+        ? code
+        : throw new InputException($"Неизвестный код языка Steamworks «{code}». См. languages.");
