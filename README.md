@@ -2,13 +2,38 @@
 
 Консольная утилита для Windows x64. Обновляет названия и описания существующей работы Steam Workshop для Project Zomboid (AppID `108600`). Принимает ссылку Workshop или числовой `PublishedFileId` и последовательно отправляет языки из входных данных. Если в наборе есть `english`, `russian` и `schinese`, они идут в этом порядке перед остальными языками.
 
+Windows x64 command-line tool for updating localized titles and descriptions of existing Project Zomboid Steam Workshop items (AppID `108600`).
+
 ## Первый запуск / First run
 
-Откройте PowerShell в папке с утилитой и запустите `./SteamWorkshopTranslations.exe --help`. В справке есть команда настройки Steam и примеры первого предпросмотра.
+Скачайте ZIP для Windows x64 из [последнего релиза](https://github.com/i218/SteamWorkshopTranslations/releases/latest) и распакуйте его целиком. Среда .NET входит в ZIP. Откройте PowerShell в папке утилиты и начните с предпросмотра.
 
-Open PowerShell in the app folder and run `./SteamWorkshopTranslations.exe --help`. The help includes the Steam setup command and a first preview example.
+Download the Windows x64 ZIP from the [latest release](https://github.com/i218/SteamWorkshopTranslations/releases/latest) and extract it. The ZIP includes the .NET runtime. Open PowerShell in the app folder and start with a preview.
 
-## Сборка и подключение к Steam
+```powershell
+./SteamWorkshopTranslations.exe --help
+$item = Read-Host 'Steam Workshop URL or PublishedFileId'
+$translations = Read-Host 'Translation folder'
+./SteamWorkshopTranslations.exe preview $item $translations
+```
+
+Для папки с одним `english.txt` добавьте `--title 'Example Mod'`. Для нескольких языков используйте [пример манифеста](#входные-файлы). Предпросмотр работает без Steam.
+
+For a folder containing only `english.txt`, add `--title 'Example Mod'`. For multiple languages, use the [sample manifest](#входные-файлы). Preview works offline.
+
+## Подключение к Steam / Steam setup
+
+Войдите в настольный Steam с лицензией Project Zomboid. Создайте локальный файл контекста в папке утилиты и запускайте команды оттуда. Для публикации используйте аккаунт владельца работы. [Инициализация Steamworks API](https://partner.steamgames.com/doc/sdk/api#initialization)
+
+Sign in to desktop Steam with a Project Zomboid license. Create the local context file in the app folder and run the commands from there. Publishing requires the item's owner account.
+
+```powershell
+Set-Content -LiteralPath steam_appid.txt -Value '108600' -Encoding ascii
+./SteamWorkshopTranslations.exe inspect $item
+./SteamWorkshopTranslations.exe verify $item $translations
+```
+
+## Сборка из исходников / Build from source
 
 Для сборки нужен .NET 10 SDK x64. Предпросмотр работает сразу после сборки.
 
@@ -21,11 +46,7 @@ Set-Location ./bin/Release/net10.0
 
 Для команд `inspect`, `verify` и `publish` положите совместимую 64-разрядную `steam_api64.dll` рядом с EXE. Для управляемой обёртки Steamworks.NET 2024.8.0 подходит DLL из [соответствующего выпуска Standalone](https://github.com/rlabrecque/Steamworks.NET/releases/tag/2024.8.0). Нужен экспорт `SteamAPI_SteamUGC_v020`. DLL другой версии, в том числе из установленной игры, может иметь другой набор интерфейсов.
 
-В том же каталоге создайте локальный файл контекста Steam и запускайте утилиту из этого каталога. Откройте обычный клиент Steam под тем же пользователем Windows и войдите в аккаунт. Для отправки утилита проверяет владельца работы и лицензию для AppID 108600. [Инициализация Steamworks API](https://partner.steamgames.com/doc/sdk/api#initialization)
-
-```powershell
-Set-Content -LiteralPath steam_appid.txt -Value '108600' -Encoding ascii
-```
+Build with the x64 .NET 10 SDK. To use Steam commands from a source build, place the compatible `steam_api64.dll` from the linked Steamworks.NET Standalone release beside the EXE and follow the Steam setup above.
 
 ## Входные файлы
 
@@ -46,17 +67,6 @@ Set-Content -LiteralPath steam_appid.txt -Value '108600' -Encoding ascii
 
 ## Команды
 
-```powershell
-$item = Read-Host 'Ссылка Steam Workshop или PublishedFileId'
-$translations = Read-Host 'Папка переводов'
-
-./SteamWorkshopTranslations.exe preview $item $translations
-./SteamWorkshopTranslations.exe inspect $item
-./SteamWorkshopTranslations.exe inspect $item --language ukrainian
-./SteamWorkshopTranslations.exe verify $item $translations
-./SteamWorkshopTranslations.exe languages
-```
-
 - `preview` выводит название и полное описание для каждого выбранного языка, проверяет входные файлы и выводит целевые AppID и PublishedFileId. Для проверки существования работы используйте `inspect`.
 - `inspect` по умолчанию запрашивает `english`, `russian` и `schinese`. С `--language` сравнивает один указанный язык с английской выдачей. Команда проверяет PublishedFileId и AppID и показывает текущее английское название и принадлежность работы текущему аккаунту.
 - `verify` посимвольно сверяет название и полное описание со Steam, включая пробелы и переносы. Для каждого поля показывает точное совпадение, возможную подстановку английского или расхождение. Отдельный итог считает языки по результатам сверки. Язык с расхождением учитывается как расхождение, даже если совпадение второго поля неоднозначно. [Параметры запросов ISteamUGC](https://partner.steamgames.com/doc/api/ISteamUGC#SetLanguage)
@@ -64,6 +74,8 @@ $translations = Read-Host 'Папка переводов'
 - `languages` выводит 31 код из списка языков для клиентского Steamworks API. Для арабского Valve указывает особые ограничения поддержки платформой. [Коды языков Steam](https://partner.steamgames.com/doc/store/localization/languages)
 
 Для отправки запустите команду с `--apply`, проверьте показанное название и введите числовой ID карточки. Пустой ввод или другой ID отменяет операцию.
+
+To publish, run the command with `--apply`. Check the item title and type the displayed numeric ID. Press Enter on an empty line to cancel.
 
 ```powershell
 ./SteamWorkshopTranslations.exe publish $item $translations --apply
@@ -83,4 +95,14 @@ $translations = Read-Host 'Папка переводов'
 
 Valve описывает передачу языкового кода через `SetItemUpdateLanguage`. В документированных ключах VDF для SteamCMD параметра языка нет. Для отдельного собственного AppID Valve требует, чтобы разработчик основной игры разрешил ему публикацию в настройках Workshop и чтобы у обоих AppID была настроена квота Steam Cloud. Утилита использует локальный контекст самой игры, проверяет возвращённый AppID и не подменяет ограничения сервера. Успешный вход и чтение карточки в этом контексте не подтверждают, что Steam примет отправку. [SteamCMD и права отдельных приложений](https://partner.steamgames.com/doc/features/workshop/implementation#SteamCmd) · [Коды языков Steam](https://partner.steamgames.com/doc/store/localization/languages)
 
-Для проверки последовательности, частичных ошибок и неполных наборов языков тесты используют имитацию Steam. В контексте Project Zomboid реальный сервер подтвердил три текстовых обновления по языкам `english`, `russian` и `schinese`. Повторное чтение подтвердило три описания и английское название. Русское и китайское названия совпадали с английским, поэтому отдельное хранение этих названий сверка подтвердить не смогла. Для остальных языков отправка на реальный сервер пока не проверялась.
+Тесты используют имитацию Steam для проверки неполных наборов языков, подтверждения карточки и частичных ошибок. Публикация и повторное чтение через Steamworks проверены для `english`, `russian` и `schinese`. Совпадение локализованного поля с английским учитывается отдельно как возможный fallback. Подтверждения отправки выводятся отдельно от результата сверки.
+
+Live publishing and read-back were tested for English, Russian and Simplified Chinese. Verification reports possible English fallback separately. The upload summary reports what Steam accepted.
+
+Перед отправкой журнала в GitHub Issues уберите из него SteamID и личные пути.
+
+## Права и зависимости / Rights and dependencies
+
+Права на собственный код проекта сохраняются за правообладателем. В релизном ZIP есть уведомления и лицензии .NET и Steamworks.NET. DLL Steamworks распространяется вместе с бинарной сборкой на условиях Valve. [Steamworks SDK Access Agreement](https://partner.steamgames.com/documentation/sdk_access_agreement/)
+
+Rights to the project code are reserved by its copyright holder. The release ZIP includes the .NET and Steamworks.NET license notices. The Steamworks redistributable is bundled with the compiled application under Valve's SDK terms.
