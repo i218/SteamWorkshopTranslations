@@ -1,3 +1,5 @@
+using System.Globalization;
+
 internal sealed record WorkshopItem(ulong Id, uint AppId, ulong Owner, string Title, string Description);
 
 internal interface IWorkshopClient
@@ -13,6 +15,32 @@ internal sealed class SteamOperationException(string message) : Exception(messag
 internal sealed class Workshop(IWorkshopClient client, TextWriter output)
 {
     public const uint AppId = 108600;
+
+    public static ulong ParseItemId(string value)
+    {
+        if (TryItemId(value.Trim(), out var id))
+            return id;
+
+        if (Uri.TryCreate(value, UriKind.Absolute, out var url) &&
+            url.Scheme is "https" or "http" &&
+            url.IdnHost is "steamcommunity.com" or "www.steamcommunity.com" &&
+            url.IsDefaultPort && url.UserInfo.Length == 0 &&
+            url.AbsolutePath.TrimEnd('/') is "/sharedfiles/filedetails" or "/workshop/filedetails")
+        {
+            var ids = url.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(part => part.Split('=', 2))
+                .Where(part => Uri.UnescapeDataString(part[0]).Equals("id", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (ids is [[_, var token]] && TryItemId(Uri.UnescapeDataString(token), out id))
+                return id;
+        }
+
+        throw new InputException("Укажите числовой PublishedFileId или ссылку Steam Workshop. / Enter a numeric PublishedFileId or a Steam Workshop URL.");
+    }
+
+    private static bool TryItemId(string value, out ulong id) =>
+        ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out id) &&
+        id is not (0 or ulong.MaxValue);
 
     public int Inspect(ulong id, IReadOnlyList<string> languages)
     {
@@ -37,15 +65,27 @@ internal sealed class Workshop(IWorkshopClient client, TextWriter output)
     }
 
     public int Verify(ulong id, IReadOnlyList<Translation> translations) =>
-        Verify(id, translations, CheckTarget(id));
+        Verify(id, translations, owner: null);
 
-    public int Publish(ulong id, IReadOnlyList<Translation> translations)
+    public int Publish(ulong id, IReadOnlyList<Translation> translations, TextReader confirmation)
     {
         var target = CheckTarget(id);
         if (target.Owner != client.Account)
             throw new SteamOperationException("Публикация требует входа в Steam под владельцем работы.");
         if (!client.HasLicense)
             throw new SteamOperationException("Steam не подтвердил лицензию для AppID 108600.");
+
+        output.WriteLine($"Языки / Languages — {string.Join(", ", translations.Select(translation => translation.Language))}");
+        output.WriteLine("Проверьте название выше и введите PublishedFileId этой карточки. Enter отменяет отправку.");
+        output.WriteLine("Check the title above and type this item's PublishedFileId. Press Enter to cancel.");
+        output.Write("PublishedFileId > ");
+        output.Flush();
+        var answer = confirmation.ReadLine();
+        if (answer?.Trim() != target.Id.ToString(CultureInfo.InvariantCulture))
+        {
+            output.WriteLine("Отправка отменена. / Upload canceled.");
+            return 5;
+        }
 
         for (var index = 0; index < translations.Count; index++)
         {
@@ -60,18 +100,34 @@ internal sealed class Workshop(IWorkshopClient client, TextWriter output)
                 output.WriteLine($"{translation.Language}: {e.Message}");
                 foreach (var remaining in translations.Skip(index + 1))
                     output.WriteLine($"{remaining.Language}: отправка не начата.");
+                UploadSummary(index, translations.Count);
                 output.WriteLine("Сверьте фактический текст командой verify перед повторной отправкой.");
+                output.WriteLine("Run verify to check the saved text before retrying.");
                 return 4;
             }
         }
 
-        output.WriteLine("Сверка текста по данным Steam");
-        return Verify(id, translations, ReadTarget(id, "english", target.Owner));
+        UploadSummary(translations.Count, translations.Count);
+        return Verify(id, translations, target.Owner);
     }
 
-    private int Verify(ulong id, IReadOnlyList<Translation> translations, WorkshopItem english)
+    private void UploadSummary(int confirmed, int total) =>
+        output.WriteLine($"Итог отправки / Upload summary — Steam подтвердил / accepted {confirmed}/{total}.");
+
+    private int Verify(ulong id, IReadOnlyList<Translation> translations, ulong? owner)
     {
-        var status = 0;
+        WorkshopItem english;
+        try
+        {
+            english = owner is null ? CheckTarget(id) : ReadTarget(id, "english", owner);
+        }
+        catch (SteamOperationException e)
+        {
+            output.WriteLine($"Итог сверки / Verification summary — ошибка чтения английской версии / English read failed. {e.Message}");
+            return 4;
+        }
+
+        var outcomes = new List<VerificationStatus>(translations.Count);
         foreach (var expected in translations)
         {
             try
@@ -80,17 +136,25 @@ internal sealed class Workshop(IWorkshopClient client, TextWriter output)
                 var localized = expected.Language != "english";
                 var title = Compare(expected.Title, item.Title, localized ? english.Title : null);
                 var description = Compare(expected.Description, item.Description, localized ? english.Description : null);
-                output.WriteLine($"{expected.Language}: название — {title}, описание — {description}.");
-                if (title != "совпало" || description != "совпало")
-                    status = Math.Max(status, 3);
+                output.WriteLine($"{expected.Language}: название — {title.Text}, описание — {description.Text}.");
+                outcomes.Add((VerificationStatus)Math.Max((int)title.Status, (int)description.Status));
             }
             catch (SteamOperationException e)
             {
                 output.WriteLine($"{expected.Language}: ошибка чтения — {e.Message}");
-                status = 4;
+                outcomes.Add(VerificationStatus.ReadError);
             }
         }
-        return status;
+
+        var verified = outcomes.Count(outcome => outcome == VerificationStatus.Match);
+        var ambiguous = outcomes.Count(outcome => outcome == VerificationStatus.Ambiguous);
+        var different = outcomes.Count(outcome => outcome == VerificationStatus.Different);
+        var readErrors = outcomes.Count(outcome => outcome == VerificationStatus.ReadError);
+        output.WriteLine($"Итог сверки / Verification summary — языки / languages {translations.Count}.");
+        output.WriteLine($"Совпали / Verified {verified} · Возможен fallback / Possible fallback {ambiguous} · Расхождения / Mismatches {different} · Ошибки чтения / Read errors {readErrors}.");
+        if (readErrors > 0)
+            return 4;
+        return verified == translations.Count ? 0 : 3;
     }
 
     private WorkshopItem CheckTarget(ulong id)
@@ -112,15 +176,19 @@ internal sealed class Workshop(IWorkshopClient client, TextWriter output)
         return item;
     }
 
-    private static string Compare(string expected, string actual, string? english)
+    private enum VerificationStatus { Match, Ambiguous, Different, ReadError }
+
+    private static (VerificationStatus Status, string Text) Compare(string expected, string actual, string? english)
     {
         if (expected == actual)
-            return actual == english ? "совпадает с english, отдельный перевод не подтверждён" : "совпало";
+            return actual == english
+                ? (VerificationStatus.Ambiguous, "совпадает с english, отдельный перевод не подтверждён")
+                : (VerificationStatus.Match, "совпало");
         if (actual == english)
-            return "отличается от файла, Steam вернул значение english";
+            return (VerificationStatus.Different, "отличается от файла, Steam вернул значение english");
         if (expected.Replace("\r\n", "\n") == actual.Replace("\r\n", "\n"))
-            return "отличается от файла форматом переносов CRLF/LF";
-        return "отличается от файла";
+            return (VerificationStatus.Different, "отличается от файла форматом переносов CRLF/LF");
+        return (VerificationStatus.Different, "отличается от файла");
     }
 
     private static string FallbackStatus(string text, string english) =>

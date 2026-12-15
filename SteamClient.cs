@@ -3,6 +3,7 @@ using Steamworks;
 
 internal sealed class SteamClient : IWorkshopClient, IDisposable
 {
+    internal const string SetupCommand = "Set-Content -LiteralPath steam_appid.txt -Value '108600' -Encoding ascii";
     private static readonly AppId_t App = new(Workshop.AppId);
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan SubmitTimeout = TimeSpan.FromMinutes(2);
@@ -13,7 +14,12 @@ internal sealed class SteamClient : IWorkshopClient, IDisposable
             throw new SteamOperationException("Для подключения к Steam требуется Windows x64.");
         var result = SteamAPI.InitEx(out var details);
         if (result != ESteamAPIInitResult.k_ESteamAPIInitResult_OK)
-            throw new SteamOperationException($"Инициализация Steam ({result}). {details} Проверьте клиент Steam, контекст AppID 108600 и версию DLL.");
+            throw new SteamOperationException($"""
+                Не удалось подключиться к Steam / Steam initialization failed ({result}). {details}
+                Войдите в Steam и выполните в PowerShell из папки утилиты.
+                Sign in to Steam and run this in PowerShell from the app folder.
+                  {SetupCommand}
+                """);
 
         try
         {

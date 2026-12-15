@@ -1,9 +1,25 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
 const ulong Id = 123456789;
 const string Body = "[b]Line[/b]\r\n\r\n[sup]测试 — ё[/sup]  \n";
+
+var idText = Id.ToString(CultureInfo.InvariantCulture);
+Equal(Id, Workshop.ParseItemId(idText), "Numeric target");
+Equal(Id, Workshop.ParseItemId($"https://steamcommunity.com/sharedfiles/filedetails/?searchtext=mod&id={Id}"), "Shared Workshop link");
+Equal(Id, Workshop.ParseItemId($"https://steamcommunity.com/workshop/filedetails/?id={Id}#details"), "Workshop link");
+foreach (var invalid in new[]
+{
+    "0", "18446744073709551615",
+    $"https://steamcommunity.com.example/sharedfiles/filedetails/?id={Id}",
+    $"https://other.example@steamcommunity.com/sharedfiles/filedetails/?id={Id}",
+    $"https://steamcommunity.com/sharedfiles/filedetails/?id={Id}&i%64=222333444",
+    $"https://steamcommunity.com/app/108600?id={Id}",
+    $"https://steamcommunity.com/sharedfiles/filedetails/#?id={Id}"
+})
+    Throws<InputException>(() => Workshop.ParseItemId(invalid), $"Reject invalid target {invalid}");
 
 var temp = Directory.CreateTempSubdirectory("workshop-translations-");
 try
@@ -73,9 +89,28 @@ try
     using var output = new StringWriter();
     var client = new FakeSteam(Id);
     var workshop = new Workshop(client, output);
-    Equal(0, workshop.Publish(Id, translations), "Publish and verify success");
+    foreach (var answer in new string?[] { null, "", "yes", "123456788" })
+    {
+        client.Operations.Clear();
+        using var decline = new ConfirmationReader(() => answer);
+        Equal(5, workshop.Publish(Id, translations, decline), "Cancel without exact ID confirmation");
+        Equal("read:english", string.Join(',', client.Operations), "Cancellation never submits or verifies");
+    }
+
+    client.Operations.Clear();
+    output.GetStringBuilder().Clear();
+    using var confirm = new ConfirmationReader(() =>
+    {
+        Equal("read:english", string.Join(',', client.Operations), "The target is read before consent and no language has been submitted");
+        Equal(true, output.ToString().Contains($"PublishedFileId {Id}"), "Show target ID before consent");
+        Equal(true, output.ToString().Contains("Old title"), "Show live title before consent");
+        return idText;
+    });
+    Equal(0, workshop.Publish(Id, translations, confirm), "Publish and verify success");
     Equal("read:english,submit:english,submit:russian,submit:schinese,read:english,read:russian,read:schinese",
         string.Join(',', client.Operations), "Read and update sequence");
+    Equal(true, output.ToString().Contains("Steam подтвердил / accepted 3/3"), "Independent upload result");
+    Equal(true, output.ToString().Contains("Совпали / Verified 3"), "Independent verification result");
     Equal(translations[2].Description, client.Saved["schinese"].Description, "Submitted text");
     var readEnglish = client.Saved["english"];
     client.Saved["english"] = readEnglish with { Description = readEnglish.Description.Replace("\r\n", "\n") };
@@ -89,23 +124,43 @@ try
     var sharesEnglishTitle = translations[1] with { Title = translations[0].Title };
     client.Saved["russian"] = sharesEnglishTitle;
     Equal(3, workshop.Verify(Id, [sharesEnglishTitle]), "English-equivalent title is ambiguous even when description matches");
+    Equal(true, output.ToString().Contains("Possible fallback 1"), "Fallback appears in the verification summary");
+
+    var ambiguous = new FakeSteam(Id);
+    using var ambiguousOutput = new StringWriter();
+    using var accept = new ConfirmationReader(() => idText);
+    Equal(3, new Workshop(ambiguous, ambiguousOutput).Publish(Id, [only, sharesEnglishTitle], accept),
+        "Fallback ambiguity has a separate verification exit code after a successful upload");
+    var resultText = ambiguousOutput.ToString();
+    var uploadSummaryIndex = resultText.IndexOf("Steam подтвердил / accepted 2/2", StringComparison.Ordinal);
+    var verificationSummaryIndex = resultText.IndexOf("Possible fallback 1", StringComparison.Ordinal);
+    Equal(true, uploadSummaryIndex >= 0 && verificationSummaryIndex > uploadSummaryIndex,
+        "Successful upload is reported before fallback ambiguity");
+
+    var unavailable = new FakeSteam(Id) { FailReadingAfterSubmit = "english" };
+    using var failedReadOutput = new StringWriter();
+    Equal(4, new Workshop(unavailable, failedReadOutput).Publish(Id, [only], accept), "Verification can fail after successful upload");
+    Equal(true, failedReadOutput.ToString().Contains("Steam подтвердил / accepted 1/1"), "Preserve successful upload result on read error");
+    Equal(true, failedReadOutput.ToString().Contains("English read failed"), "Report verification failure separately");
 
     client.Operations.Clear();
     client.FailLanguage = "russian";
-    Equal(4, workshop.Publish(Id, translations), "Partial failure");
+    Equal(4, workshop.Publish(Id, translations, accept), "Partial failure");
     Equal("read:english,submit:english,submit:russian", string.Join(',', client.Operations), "Stops before next language");
     Equal(true, output.ToString().Contains("schinese: отправка не начата"), "Per-language result");
+    Equal(true, output.ToString().Contains("Steam подтвердил / accepted 1/3"), "Partial upload summary");
 
     client.Operations.Clear();
     client.TargetApp = 480;
-    Throws<SteamOperationException>(() => workshop.Publish(Id, translations), "Wrong AppID");
+    using var unexpectedPrompt = new ConfirmationReader(() => throw new InvalidOperationException("Rejected targets must not ask for confirmation."));
+    Throws<SteamOperationException>(() => workshop.Publish(Id, translations, unexpectedPrompt), "Wrong AppID");
     client.TargetApp = Workshop.AppId;
-    Throws<SteamOperationException>(() => workshop.Publish(Id + 1, translations), "Wrong PublishedFileId");
+    Throws<SteamOperationException>(() => workshop.Publish(Id + 1, translations, unexpectedPrompt), "Wrong PublishedFileId");
     client.Account = 2;
-    Throws<SteamOperationException>(() => workshop.Publish(Id, translations), "Wrong owner");
+    Throws<SteamOperationException>(() => workshop.Publish(Id, translations, unexpectedPrompt), "Wrong owner");
     client.Account = 1;
     client.HasLicense = false;
-    Throws<SteamOperationException>(() => workshop.Publish(Id, translations), "Missing license");
+    Throws<SteamOperationException>(() => workshop.Publish(Id, translations, unexpectedPrompt), "Missing license");
     Equal(0, workshop.Inspect(Id, TranslationInput.DefaultInspectionLanguages), "Inspect can read without license gate");
     Equal(true, client.Operations.All(operation => operation.StartsWith("read:")), "No submissions after rejected preflight or during inspect");
     client.Operations.Clear();
@@ -113,10 +168,10 @@ try
     Equal("read:english,read:ukrainian", string.Join(',', client.Operations), "Inspect queries only the selected language and fallback");
     client.Operations.Clear();
     client.HasLicense = true;
-    Equal(0, workshop.Publish(Id, additional), "Publish only the supplied translation");
+    Equal(0, workshop.Publish(Id, additional, accept), "Publish only the supplied translation");
     Equal("read:english,submit:ukrainian,read:english,read:ukrainian",
         string.Join(',', client.Operations), "Missing languages are skipped");
-    Console.WriteLine("Passed input validation, workflow, fallback and partial-failure checks (mock Steam).");
+    Console.WriteLine("Passed input validation, Workshop links, confirmation, fallback and partial-failure checks (mock Steam).");
 }
 finally
 {
@@ -148,6 +203,7 @@ internal sealed class FakeSteam(ulong targetId) : IWorkshopClient
     public bool HasLicense { get; set; } = true;
     public uint TargetApp { get; set; } = Workshop.AppId;
     public string? FailLanguage { get; set; }
+    public string? FailReadingAfterSubmit { get; set; }
     public List<string> Operations { get; } = [];
     public Dictionary<string, Translation> Saved { get; } =
         new() { ["english"] = new("english", "Old title", "Old description") };
@@ -155,6 +211,8 @@ internal sealed class FakeSteam(ulong targetId) : IWorkshopClient
     public WorkshopItem Read(ulong id, string language)
     {
         Operations.Add($"read:{language}");
+        if (language == FailReadingAfterSubmit && Operations.Any(operation => operation.StartsWith("submit:", StringComparison.Ordinal)))
+            throw new SteamOperationException("Simulated verification failure.");
         var text = Saved.GetValueOrDefault(language, Saved["english"]);
         return new(targetId, TargetApp, 1, text.Title, text.Description);
     }
@@ -166,4 +224,9 @@ internal sealed class FakeSteam(ulong targetId) : IWorkshopClient
             throw new SteamOperationException("Simulated failure.");
         Saved[translation.Language] = translation;
     }
+}
+
+internal sealed class ConfirmationReader(Func<string?> readLine) : TextReader
+{
+    public override string? ReadLine() => readLine();
 }

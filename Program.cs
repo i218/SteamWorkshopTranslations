@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -8,15 +7,29 @@ try
 {
     if (args.Length == 0 || args is ["--help"] or ["-h"])
     {
-        Console.WriteLine("""
+        Console.WriteLine($"""
             SteamWorkshopTranslations / Project Zomboid (108600)
-              preview <PublishedFileId> <папка> [--title <название>] [--language <код>]
-              inspect <PublishedFileId> [--language <код>]
-              verify  <PublishedFileId> <папка> [--title <название>] [--language <код>]
-              publish <PublishedFileId> <папка> [--title <название>] [--language <код>] --apply
-              languages
+              preview <ID|Workshop URL> <folder> [--title <title>] [--language <code>]
+              inspect <ID|Workshop URL> [--language <code>]
+              verify  <ID|Workshop URL> <folder> [--title <title>] [--language <code>]
+              publish <ID|Workshop URL> <folder> [--title <title>] [--language <code>] --apply
+              languages   Коды языков / Language codes
 
-            Команда languages выводит поддерживаемые коды Steamworks. Для чтения Steam запустите клиент Steam и войдите в аккаунт.
+            RU — Начните с preview. Укажите папку с localizations.json
+                 или english.txt и --title. Предпросмотр работает без Steam.
+                 Войдите в Steam с лицензией Project Zomboid и выполните команду
+                 настройки в PowerShell из папки утилиты. В примерах подставьте ID своей работы.
+                 При отправке проверьте карточку и введите её ID.
+
+            EN — Start with preview. Supply a folder containing localizations.json
+                 or english.txt with --title. Preview works offline.
+                 Sign in to Steam with a Project Zomboid license and run the setup
+                 command in PowerShell from the app folder. Replace the example ID with your item's ID.
+                 To publish, check the item and type its ID.
+
+              {SteamClient.SetupCommand}
+              .\SteamWorkshopTranslations.exe inspect "https://steamcommunity.com/sharedfiles/filedetails/?id=123456789"
+              .\SteamWorkshopTranslations.exe preview 123456789 ".\translations" --title "Example Mod"
             """);
         return 0;
     }
@@ -30,9 +43,7 @@ try
 
     if (command is not ("preview" or "inspect" or "verify" or "publish"))
         throw new InputException($"Неизвестная команда «{command}». См. --help.");
-    if (args.Length < 2 || !ulong.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
-        id is 0 or ulong.MaxValue)
-        throw new InputException("Укажите действительный ненулевой PublishedFileId в десятичном виде.");
+    var id = Workshop.ParseItemId(args.Length < 2 ? "" : args[1]);
 
     if (command == "inspect")
     {
@@ -40,14 +51,14 @@ try
         {
             [_, _] => TranslationInput.DefaultInspectionLanguages,
             [_, _, "--language", var code] => [SteamLanguage(code)],
-            _ => throw new InputException("Команда inspect принимает PublishedFileId и необязательный --language.")
+            _ => throw new InputException("Использование / Usage: inspect <ID|Workshop URL> [--language <code>].")
         };
         using var inspector = new SteamClient();
         return new Workshop(inspector, Console.Out).Inspect(id, requested);
     }
 
     if (args.Length < 3)
-        throw new InputException("Укажите папку с описаниями.");
+        throw new InputException("Укажите папку с описаниями. / Supply a folder with descriptions.");
     string? title = null;
     string? language = null;
     var apply = false;
@@ -70,7 +81,7 @@ try
     }
 
     if (command == "publish" && !apply)
-        throw new InputException("Для отправки в Steam требуется явный параметр --apply. Предпросмотр выполняется командой preview.");
+        throw new InputException("Для отправки укажите --apply. Начните с preview. / Use --apply to publish. Start with preview.");
 
     var translations = TranslationInput.Load(args[2], title);
     if (language is not null)
@@ -97,7 +108,7 @@ try
 
     using var steam = new SteamClient();
     var workshop = new Workshop(steam, Console.Out);
-    return command == "verify" ? workshop.Verify(id, translations) : workshop.Publish(id, translations);
+    return command == "verify" ? workshop.Verify(id, translations) : workshop.Publish(id, translations, Console.In);
 }
 catch (Exception e) when (e is InputException or IOException or UnauthorizedAccessException or JsonException
     or DecoderFallbackException or EncoderFallbackException or ArgumentException or NotSupportedException)
