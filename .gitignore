@@ -1,0 +1,12 @@
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/SteamWorkshopTranslations.csproj
+!/Program.cs
+!/TranslationInput.cs
+!/Workshop.cs
+!/SteamClient.cs
+!/tests/
+!/tests/SteamWorkshopTranslations.Tests.csproj
+!/tests/Program.cs
