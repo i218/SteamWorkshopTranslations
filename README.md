@@ -4,6 +4,18 @@
 
 Windows x64 command-line tool for updating localized titles and descriptions of existing Project Zomboid Steam Workshop items (AppID `108600`).
 
+## Скриншоты / Screenshots
+
+На кадрах показан реальный вывод утилиты с тестовыми данными и имитацией ответов Steam. / These screenshots show real CLI output with sample data and simulated Steam responses.
+
+![Демо: Steam принял три обновления, обратное чтение подтвердило два языка и отметило возможную подстановку английского. Demo: three updates accepted, two languages verified, one possible English fallback.](docs/images/upload-and-verification.png)
+
+Утилита отдельно показывает принятие обновлений и сверку прочитанного текста. / The CLI reports upload acceptance and read-back verification separately.
+
+![Демо предпросмотра трёх языков и запроса на подтверждение ID карточки. Demo of a three-language preview and the Workshop item ID confirmation prompt.](docs/images/preview-and-confirmation.png)
+
+Перед отправкой можно просмотреть переводы и подтвердить ID карточки. / Before publishing, preview the translations and confirm the Workshop item ID.
+
 ## Первый запуск / First run
 
 Скачайте ZIP для Windows x64 из [последнего релиза](https://github.com/i218/SteamWorkshopTranslations/releases/latest) и распакуйте его целиком. Среда .NET входит в ZIP. Откройте PowerShell в папке утилиты и начните с предпросмотра.
