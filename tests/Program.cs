@@ -109,18 +109,18 @@ try
     Equal(0, workshop.Publish(Id, translations, confirm), "Publish and verify success");
     Equal("read:english,submit:english,submit:russian,submit:schinese,read:english,read:russian,read:schinese",
         string.Join(',', client.Operations), "Read and update sequence");
-    Equal(true, output.ToString().Contains("Steam подтвердил / accepted 3/3"), "Independent upload result");
-    Equal(true, output.ToString().Contains("Совпали / Verified 3"), "Independent verification result");
+    Equal(true, output.ToString().Contains("Steam accepted 3/3"), "Independent upload result");
+    Equal(true, output.ToString().Contains("Verified 3"), "Independent verification result");
     Equal(translations[2].Description, client.Saved["schinese"].Description, "Submitted text");
     var readEnglish = client.Saved["english"];
     client.Saved["english"] = readEnglish with { Description = readEnglish.Description.Replace("\r\n", "\n") };
     Equal(3, workshop.Verify(Id, [only]), "Modified line endings are a mismatch");
-    Equal(true, output.ToString().Contains("форматом переносов CRLF/LF"), "Line-ending diagnostics");
+    Equal(true, output.ToString().Contains("CRLF/LF line endings"), "Line-ending diagnostics");
     client.Saved["english"] = readEnglish;
 
     client.Saved.Remove("russian");
     Equal(3, workshop.Verify(Id, translations), "Absent translation can return English");
-    Equal(true, output.ToString().Contains("Steam вернул значение english"), "Fallback diagnostics");
+    Equal(true, output.ToString().Contains("Steam returned English"), "Fallback diagnostics");
     var sharesEnglishTitle = translations[1] with { Title = translations[0].Title };
     client.Saved["russian"] = sharesEnglishTitle;
     Equal(3, workshop.Verify(Id, [sharesEnglishTitle]), "English-equivalent title is ambiguous even when description matches");
@@ -132,7 +132,7 @@ try
     Equal(3, new Workshop(ambiguous, ambiguousOutput).Publish(Id, [only, sharesEnglishTitle], accept),
         "Fallback ambiguity has a separate verification exit code after a successful upload");
     var resultText = ambiguousOutput.ToString();
-    var uploadSummaryIndex = resultText.IndexOf("Steam подтвердил / accepted 2/2", StringComparison.Ordinal);
+    var uploadSummaryIndex = resultText.IndexOf("Steam accepted 2/2", StringComparison.Ordinal);
     var verificationSummaryIndex = resultText.IndexOf("Possible fallback 1", StringComparison.Ordinal);
     Equal(true, uploadSummaryIndex >= 0 && verificationSummaryIndex > uploadSummaryIndex,
         "Successful upload is reported before fallback ambiguity");
@@ -140,15 +140,15 @@ try
     var unavailable = new FakeSteam(Id) { FailReadingAfterSubmit = "english" };
     using var failedReadOutput = new StringWriter();
     Equal(4, new Workshop(unavailable, failedReadOutput).Publish(Id, [only], accept), "Verification can fail after successful upload");
-    Equal(true, failedReadOutput.ToString().Contains("Steam подтвердил / accepted 1/1"), "Preserve successful upload result on read error");
+    Equal(true, failedReadOutput.ToString().Contains("Steam accepted 1/1"), "Preserve successful upload result on read error");
     Equal(true, failedReadOutput.ToString().Contains("English read failed"), "Report verification failure separately");
 
     client.Operations.Clear();
     client.FailLanguage = "russian";
     Equal(4, workshop.Publish(Id, translations, accept), "Partial failure");
     Equal("read:english,submit:english,submit:russian", string.Join(',', client.Operations), "Stops before next language");
-    Equal(true, output.ToString().Contains("schinese: отправка не начата"), "Per-language result");
-    Equal(true, output.ToString().Contains("Steam подтвердил / accepted 1/3"), "Partial upload summary");
+    Equal(true, output.ToString().Contains("schinese: upload not started"), "Per-language result");
+    Equal(true, output.ToString().Contains("Steam accepted 1/3"), "Partial upload summary");
 
     client.Operations.Clear();
     client.TargetApp = 480;
@@ -171,6 +171,31 @@ try
     Equal(0, workshop.Publish(Id, additional, accept), "Publish only the supplied translation");
     Equal("read:english,submit:ukrainian,read:english,read:ukrainian",
         string.Join(',', client.Operations), "Missing languages are skipped");
+    Equal(true, Ui.English, "Default interface is English");
+    Equal(true, output.ToString().Contains("Press Enter to cancel."), "English confirmation");
+    Equal(false, output.ToString().Contains("Проверьте"), "No Russian prompt in English");
+    Equal(true, client.Saved.ContainsKey("ukrainian"), "Workshop code preserved");
+    Throws<InputException>(() => Ui.Configure(["--ui-language"]), "Missing UI language");
+    Throws<InputException>(() => Ui.Configure(["--ui-language", "russian"]), "Steam code is not a UI code");
+    Throws<InputException>(() => Ui.Configure(["--ui-language", "en", "--ui-language", "ru"]), "Duplicate UI option");
+    Equal("preview,1,dir,--title,--ui-language",
+        string.Join(',', Ui.Configure(["preview", "1", "dir", "--title", "--ui-language"])), "Preserve title value");
+    Equal("verify,1,dir,--language,english",
+        string.Join(',', Ui.Configure(["verify", "1", "dir", "--language", "english", "--ui-language", "ru"])),
+        "UI selection leaves Workshop language unchanged");
+    using var ruOutput = new StringWriter();
+    var ruClient = new FakeSteam(Id);
+    var ruWorkshop = new Workshop(ruClient, ruOutput);
+    Equal(5, ruWorkshop.Publish(Id, translations, new StringReader("")), "Russian cancellation");
+    Equal(1, ruClient.Operations.Count, "Cancel before submitting");
+    Equal(0, ruWorkshop.Publish(Id, translations, accept), "Russian interface mock publish");
+    Equal(translations[1], ruClient.Saved["russian"], "Unmodified localized data");
+    var ru = ruOutput.ToString();
+    Equal(true, ru.Contains("Проверьте название") && ru.Contains("Отправка отменена."), "Russian confirmation");
+    Equal(true, ru.Contains("Steam подтвердил 3/3") && ru.Contains("Совпали 3"), "Russian summaries");
+    Equal(false, ru.Contains("Press Enter"), "No English prompt in Russian");
+    Equal("--help", Ui.Configure(["--ui-language", "en", "--help"]).Single(), "Help with explicit English");
+    Equal(true, Ui.English, "English interface restored");
     Console.WriteLine("Passed input validation, Workshop links, confirmation, fallback and partial-failure checks (mock Steam).");
 }
 finally

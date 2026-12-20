@@ -1,24 +1,22 @@
 # SteamWorkshopTranslations
 
-Консольная утилита для Windows x64. Обновляет названия и описания существующей работы Steam Workshop для Project Zomboid (AppID `108600`). Принимает ссылку Workshop или числовой `PublishedFileId` и последовательно отправляет языки из входных данных. Если в наборе есть `english`, `russian` и `schinese`, они идут в этом порядке перед остальными языками.
+[Русская версия](README.ru.md)
 
-Windows x64 command-line tool for updating localized titles and descriptions of existing Project Zomboid Steam Workshop items (AppID `108600`).
+Windows x64 command-line tool for updating localized titles and descriptions of existing Project Zomboid Steam Workshop items (AppID `108600`). Pass a Workshop URL or numeric `PublishedFileId`. The CLI updates one language at a time, starting with `english`, `russian` and `schinese` when present. It leaves item files, visibility, tags and preview images untouched.
 
-## Скриншоты / Screenshots
+**Interface language.** Builds from `main` default to English. Place `--ui-language ru` before the command for Russian or use `--ui-language en` for explicit English. `--language` selects the Workshop translation independently. For example, `./SteamWorkshopTranslations.exe inspect 3824474925 --language russian` checks the Russian translation with English messages.
 
-![Проверка владельца и сверка трёх языков Project Aces Core / Project Aces Core ownership check and verification across three languages](docs/images/inspect-and-verify.png)
+The [v1.0.1 release](https://github.com/i218/SteamWorkshopTranslations/releases/tag/v1.0.1) predates the language switch. [Build from source](#build-from-source) for the interface shown below.
 
-`inspect` и `verify` прочитали карточку Project Aces Core из Steam без отправки изменений. Все три описания совпали. Русское название совпадает с английским, поэтому Steam мог подставить английскую версию.
+## Screenshots
+
+![Project Aces Core ownership check and verification across three languages](docs/images/inspect-and-verify.png)
 
 `inspect` and `verify` read Project Aces Core from Steam without submitting changes. All three descriptions matched. The Russian title is identical to the English title, so Steam may have returned the English fallback.
 
-![Встроенная справка с примерами команд / Built-in help with command examples](docs/images/cli-help.png)
+![Built-in help with Steam setup and command examples](docs/images/cli-help.png)
 
-`--help` показывает настройку Steam и примеры команд на русском и английском. / `--help` shows Steam setup instructions and command examples in Russian and English.
-
-## Первый запуск / First run
-
-Скачайте ZIP для Windows x64 из [последнего релиза](https://github.com/i218/SteamWorkshopTranslations/releases/latest) и распакуйте его целиком. Среда .NET входит в ZIP. Откройте PowerShell в папке утилиты и начните с предпросмотра.
+## First run
 
 Download the Windows x64 ZIP from the [latest release](https://github.com/i218/SteamWorkshopTranslations/releases/latest) and extract it. The ZIP includes the .NET runtime. Open PowerShell in the app folder and start with a preview.
 
@@ -29,15 +27,11 @@ $translations = Read-Host 'Translation folder'
 ./SteamWorkshopTranslations.exe preview $item $translations
 ```
 
-Для папки с одним `english.txt` добавьте `--title 'Example Mod'`. Для нескольких языков используйте [пример манифеста](#входные-файлы). Предпросмотр работает без Steam.
+For a folder containing only `english.txt`, add `--title 'Example Mod'`. For multiple languages, use the [sample manifest](#input-files). Preview works offline.
 
-For a folder containing only `english.txt`, add `--title 'Example Mod'`. For multiple languages, use the [sample manifest](#входные-файлы). Preview works offline.
+## Steam setup
 
-## Подключение к Steam / Steam setup
-
-Войдите в настольный Steam с лицензией Project Zomboid. Создайте локальный файл контекста в папке утилиты и запускайте команды оттуда. Для публикации используйте аккаунт владельца работы. [Инициализация Steamworks API](https://partner.steamgames.com/doc/sdk/api#initialization)
-
-Sign in to desktop Steam with a Project Zomboid license. Create the local context file in the app folder and run the commands from there. Publishing requires the item's owner account.
+Sign in to desktop Steam with a Project Zomboid license. Create the local context file in the app folder and run the commands from there. Publishing requires the item's owner account. [Steamworks API initialization](https://partner.steamgames.com/doc/sdk/api#initialization)
 
 ```powershell
 Set-Content -LiteralPath steam_appid.txt -Value '108600' -Encoding ascii
@@ -45,9 +39,9 @@ Set-Content -LiteralPath steam_appid.txt -Value '108600' -Encoding ascii
 ./SteamWorkshopTranslations.exe verify $item $translations
 ```
 
-## Сборка из исходников / Build from source
+## Build from source
 
-Для сборки нужен .NET 10 SDK x64. Предпросмотр работает сразу после сборки.
+Use the .NET 10 SDK for Windows x64. Preview works immediately after the build.
 
 ```powershell
 dotnet build -c Release
@@ -56,13 +50,11 @@ Set-Location ./bin/Release/net10.0
 ./SteamWorkshopTranslations.exe --help
 ```
 
-Для команд `inspect`, `verify` и `publish` положите совместимую 64-разрядную `steam_api64.dll` рядом с EXE. Для управляемой обёртки Steamworks.NET 2024.8.0 подходит DLL из [соответствующего выпуска Standalone](https://github.com/rlabrecque/Steamworks.NET/releases/tag/2024.8.0). Нужен экспорт `SteamAPI_SteamUGC_v020`. DLL другой версии, в том числе из установленной игры, может иметь другой набор интерфейсов.
+For `inspect`, `verify` and `publish`, put a compatible 64-bit `steam_api64.dll` beside the EXE and follow the Steam setup above. Steamworks.NET 2024.8.0 requires the `SteamAPI_SteamUGC_v020` export. Use the [matching Standalone release](https://github.com/rlabrecque/Steamworks.NET/releases/tag/2024.8.0). The DLL installed with the game may expose different interfaces.
 
-Build with the x64 .NET 10 SDK. To use Steam commands from a source build, place the compatible `steam_api64.dll` from the linked Steamworks.NET Standalone release beside the EXE and follow the Steam setup above.
+## Input files
 
-## Входные файлы
-
-В папке переводов `localizations.json` описывает названия и соответствующие файлы. В `languages` достаточно одной записи на любом поддерживаемом языке. Отсутствующие записи пропускаются. Если запись есть, её файл обязателен. Поле `primaryLanguage` сохраняет значение `english` для английской выдачи Steam, используемой при сверке. Имена файлов задаются относительно этой папки. Необязательное поле `sha256` сверяется с байтами исходного файла, включая BOM и переносы строк.
+Create `localizations.json` in the translation folder. Provide at least one entry in `languages`. Omitted languages are skipped. Each listed file must be present in the same folder. Keep `primaryLanguage` set to `english` for the fallback comparison. An optional `sha256` per language covers the original file bytes, including any BOM and line endings.
 
 ```json
 {
@@ -75,46 +67,40 @@ Build with the x64 .NET 10 SDK. To use Steam commands from a source build, place
 }
 ```
 
-Если в папке есть только `english.txt`, передайте английское название через `--title 'Example Mod'`. Файлы читаются как UTF-8. Начальный BOM используется как маркер кодировки. BBCode, пробелы, переносы строк и любые идентификаторы в тексте передаются в исходном виде. Утилита проверяет длину полей в байтах UTF-8 с местом для завершающего NUL: название до 128 байт, описание до 7999 байт. [Ограничения полей ISteamUGC](https://partner.steamgames.com/doc/api/ISteamUGC#SetItemTitle)
+For a single `english.txt`, omit the manifest and pass `--title 'Example Mod'`. The CLI reads UTF-8, treats a leading BOM as an encoding marker and preserves BBCode, whitespace, line endings and identifiers. Allowing for the terminating NUL, titles can contain up to 128 UTF-8 bytes and descriptions up to 7,999. [Steamworks field limits](https://partner.steamgames.com/doc/api/ISteamUGC#SetItemTitle)
 
-## Команды
+## Commands
 
-- `preview` выводит название и полное описание для каждого выбранного языка, проверяет входные файлы и выводит целевые AppID и PublishedFileId. Для проверки существования работы используйте `inspect`.
-- `inspect` по умолчанию запрашивает `english`, `russian` и `schinese`. С `--language` сравнивает один указанный язык с английской выдачей. Команда проверяет PublishedFileId и AppID и показывает текущее английское название и принадлежность работы текущему аккаунту.
-- `verify` посимвольно сверяет название и полное описание со Steam, включая пробелы и переносы. Для каждого поля показывает точное совпадение, возможную подстановку английского или расхождение. Отдельный итог считает языки по результатам сверки. Язык с расхождением учитывается как расхождение, даже если совпадение второго поля неоднозначно. [Параметры запросов ISteamUGC](https://partner.steamgames.com/doc/api/ISteamUGC#SetLanguage)
-- `publish` проверяет владельца и лицензию, показывает заголовок карточки и выбранные языки. После подтверждения числовым ID вызывает `SetItemUpdateLanguage`, `SetItemTitle`, `SetItemDescription` и `SubmitItemUpdate` для каждого языка. По завершении отправки показывает количество подтверждений Steam и отдельный результат сверки. [Обновление работы Steam Workshop](https://partner.steamgames.com/doc/api/ISteamUGC#SubmitItemUpdate)
-- `languages` выводит 31 код из списка языков для клиентского Steamworks API. Для арабского Valve указывает особые ограничения поддержки платформой. [Коды языков Steam](https://partner.steamgames.com/doc/store/localization/languages)
+- `preview` validates the files and shows the AppID, item ID, title and full description for each selected language. Use `inspect` to check that the item exists.
+- `inspect` checks the item ID and AppID, shows the English title and checks ownership. It compares Russian and Simplified Chinese with English by default. Use `--language` to select one language for comparison.
+- `verify` compares each saved field with the local text, including whitespace and line endings. A mismatch takes priority over a possible English fallback in the same language. [Steam query options](https://partner.steamgames.com/doc/api/ISteamUGC#SetLanguage)
+- `publish` checks ownership and the license, displays the title and languages and asks for the numeric ID. For each language it calls `SetItemUpdateLanguage`, `SetItemTitle`, `SetItemDescription` and `SubmitItemUpdate`. It reports Steam acceptance and read-back verification separately. [Workshop updates](https://partner.steamgames.com/doc/api/ISteamUGC#SubmitItemUpdate)
+- `languages` lists 31 Steamworks client language codes. Valve notes platform limitations for Arabic. [Steam language codes](https://partner.steamgames.com/doc/store/localization/languages)
 
-Для отправки запустите команду с `--apply`, проверьте показанное название и введите числовой ID карточки. Пустой ввод или другой ID отменяет операцию.
-
-To publish, run the command with `--apply`. Check the item title and type the displayed numeric ID. Press Enter on an empty line to cancel.
+To publish, run the command with `--apply`. Check the item title and type the displayed numeric ID. Press Enter on an empty line to cancel. An incorrect ID also cancels the upload.
 
 ```powershell
 ./SteamWorkshopTranslations.exe publish $item $translations --apply
 ```
 
-Выбор одного языка через `--language russian` доступен для предпросмотра, сверки и отправки. При ошибке отправка останавливается. Ранее подтверждённые изменения могут сохраниться, а при таймауте результат текущего вызова неизвестен. Используйте `verify` перед повторной отправкой нужного языка. Если сверка сразу после подтверждённой отправки показывает расхождение, её можно повторить отдельной командой после обновления данных Steam.
+Use `--language russian` with `preview`, `verify` or `publish` to select just Russian. Uploads stop at the first error. Earlier updates may persist and a timeout leaves the last outcome unknown. Run `verify` before retrying the affected language. If a freshly accepted update differs on read-back, verify again once Steam has refreshed its data.
 
-| Код выхода | Значение |
+| Exit code | Meaning |
 |---|---|
-| `0` | Команда завершилась. При сверке все поля совпали и локализованные значения отличались от английских. |
-| `2` | Ошибка аргументов, манифеста или входных файлов. |
-| `3` | При сверке есть различия или возможная подстановка английского. Успех отправки указан отдельно. |
-| `4` | Ошибка Steam, проверки работы или отправки. При частичном успехе ориентируйтесь на результаты по языкам в выводе команды. |
-| `5` | Отправка отменена на этапе подтверждения карточки. |
+| `0` | Success. For verification, all fields matched and localized fields differed from English. |
+| `2` | Invalid arguments, manifest or files. |
+| `3` | Mismatch or possible English fallback. Check upload acceptance separately. |
+| `4` | Steam, target validation or upload error. Check each language for partial success. |
+| `5` | Upload canceled at confirmation. |
 
-## Ограничения и проверки
+## Limitations and testing
 
-Valve описывает передачу языкового кода через `SetItemUpdateLanguage`. В документированных ключах VDF для SteamCMD параметра языка нет. Для отдельного собственного AppID Valve требует, чтобы разработчик основной игры разрешил ему публикацию в настройках Workshop и чтобы у обоих AppID была настроена квота Steam Cloud. Утилита использует локальный контекст самой игры, проверяет возвращённый AppID и не подменяет ограничения сервера. Успешный вход и чтение карточки в этом контексте не подтверждают, что Steam примет отправку. [SteamCMD и права отдельных приложений](https://partner.steamgames.com/doc/features/workshop/implementation#SteamCmd) · [Коды языков Steam](https://partner.steamgames.com/doc/store/localization/languages)
+Steamworks supports `SetItemUpdateLanguage`. The documented SteamCMD VDF keys omit a language selector. A separate publishing AppID requires authorization from the game developer and Steam Cloud quotas for both apps. This tool uses the game’s local context and checks the returned AppID. Steam enforces permissions. A successful read does not guarantee upload access. [SteamCMD and separate applications](https://partner.steamgames.com/doc/features/workshop/implementation#SteamCmd)
 
-Тесты используют имитацию Steam для проверки неполных наборов языков, подтверждения карточки и частичных ошибок. Публикация и повторное чтение через Steamworks проверены для `english`, `russian` и `schinese`. Совпадение локализованного поля с английским учитывается отдельно как возможный fallback. Подтверждения отправки выводятся отдельно от результата сверки.
+Mock tests cover partial language sets, both interfaces, confirmation and partial failures. Live publishing and read-back were tested for English, Russian and Simplified Chinese. Verification reports possible English fallback separately. The upload summary reports what Steam accepted.
 
-Live publishing and read-back were tested for English, Russian and Simplified Chinese. Verification reports possible English fallback separately. The upload summary reports what Steam accepted.
+Remove Steam account IDs and personal paths before sharing logs in GitHub Issues.
 
-Перед отправкой журнала в GitHub Issues уберите из него SteamID и личные пути.
-
-## Права и зависимости / Rights and dependencies
-
-Права на собственный код проекта сохраняются за правообладателем. В релизном ZIP есть уведомления и лицензии .NET и Steamworks.NET. DLL Steamworks распространяется вместе с бинарной сборкой на условиях Valve. [Steamworks SDK Access Agreement](https://partner.steamgames.com/documentation/sdk_access_agreement/)
+## Rights and dependencies
 
 Rights to the project code are reserved by its copyright holder. The release ZIP includes the .NET and Steamworks.NET license notices. The Steamworks redistributable is bundled with the compiled application under Valve's SDK terms.
