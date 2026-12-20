@@ -6,15 +6,15 @@ Windows x64 command-line tool for updating localized titles and descriptions of 
 
 ## Скриншоты / Screenshots
 
-На кадрах показан реальный вывод утилиты с тестовыми данными и имитацией ответов Steam. / These screenshots show real CLI output with sample data and simulated Steam responses.
+![Проверка владельца и сверка трёх языков Project Aces Core / Project Aces Core ownership check and verification across three languages](docs/images/inspect-and-verify.png)
 
-![Демо: Steam принял три обновления, обратное чтение подтвердило два языка и отметило возможную подстановку английского. Demo: three updates accepted, two languages verified, one possible English fallback.](docs/images/upload-and-verification.png)
+`inspect` и `verify` прочитали карточку Project Aces Core из Steam без отправки изменений. Все три описания совпали. Русское название совпадает с английским, поэтому Steam мог подставить английскую версию.
 
-Утилита отдельно показывает принятие обновлений и сверку прочитанного текста. / The CLI reports upload acceptance and read-back verification separately.
+`inspect` and `verify` read Project Aces Core from Steam without submitting changes. All three descriptions matched. The Russian title is identical to the English title, so Steam may have returned the English fallback.
 
-![Демо предпросмотра трёх языков и запроса на подтверждение ID карточки. Demo of a three-language preview and the Workshop item ID confirmation prompt.](docs/images/preview-and-confirmation.png)
+![Встроенная справка с примерами команд / Built-in help with command examples](docs/images/cli-help.png)
 
-Перед отправкой можно просмотреть переводы и подтвердить ID карточки. / Before publishing, preview the translations and confirm the Workshop item ID.
+`--help` показывает настройку Steam и примеры команд на русском и английском. / `--help` shows Steam setup instructions and command examples in Russian and English.
 
 ## Первый запуск / First run
 
